@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz Secreto — Edição Taskmaster</title>
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+    <style>
+        :root {
+            --bg-main: #fae3d9;
+            --bg-card: #ffffff;
+            --accent: #ffcc29;
+            --accent-dark: #d9a700;
+            --red-wax: #b81d24;
+            --dark: #2b2d42;
+            --green: #2a9d8f;
+            --blue: #35a7ff;
+            --font: 'Trebuchet MS', 'Segoe UI', sans-serif;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--font); }
+        body {
+            background-color: var(--bg-main);
+            color: var(--dark);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 16px;
+        }
+        .container {
+            width: 100%;
+            max-width: 960px;
+            background: var(--bg-card);
+            border-radius: 24px;
+            padding: 36px 32px;
+            box-shadow: 0 16px 40px rgba(0,0,0,0.08);
+            border: 1px solid rgba(0,0,0,0.06);
+            text-align: center;
+        }
+        .hidden { display: none !important; }
+        h1 { font-size: 2.5rem; font-weight: 800; margin-bottom: 12px; letter-spacing: -0.5px; }
+        h2 { font-size: 1.8rem; font-weight: 800; margin-bottom: 14px; }
+        p { font-size: 1.15rem; color: #555; line-height: 1.5; margin-bottom: 20px; }
+
+        .btn {
+            display: inline-block;
+            background: var(--accent);
+            color: #000;
+            font-weight: 800;
+            font-size: 1.1rem;
+            padding: 14px 32px;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 4px 0 var(--accent-dark);
+            text-transform: uppercase;
+            margin: 6px;
+            transition: transform 0.1s;
+        }
+        .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--accent-dark); }
+        .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+        .btn-red { background: var(--red-wax); color: #fff; box-shadow: 0 4px 0 #7a1116; }
+        .btn-green { background: var(--green); color: #fff; box-shadow: 0 4px 0 #1d6f65; }
+        .btn-blue { background: var(--blue); color: #fff; box-shadow: 0 4px 0 #1d7ac2; }
+        .btn-gray { background: #6c757d; color: #fff; box-shadow: 0 4px 0 #495057; }
+        .btn-sm { padding: 8px 16px; font-size: 0.9rem; margin: 3px; }
+
+        input[type="text"], textarea, select {
+            width: 100%;
+            max-width: 440px;
+            padding: 14px 18px;
+            font-size: 1.15rem;
+            border: 2px solid #ddd;
+            border-radius: 14px;
+            background: #fafafa;
+            color: var(--dark);
+            margin-bottom: 14px;
+            text-align: center;
+        }
+        input:focus, textarea:focus { outline: none; border-color: var(--dark); background: #fff; }
+
+        .badge {
+            display: inline-block;
+            padding: 6px 14px;
+            border-radius: 30px;
+            font-size: 0.9rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            background: #f0f0f0;
+            margin: 4px;
+        }
+        .badge-gold { background: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+        .badge-red { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .badge-green { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+
+        .timer-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 26px;
+            border-radius: 50px;
+            border: 3px solid var(--dark);
+            font-size: 1.8rem;
+            font-weight: 800;
+            margin-bottom: 20px;
+            background: #fff;
+        }
+        .timer-pill.urgent { border-color: var(--red-wax); color: var(--red-wax); }
+
+        .question-box {
+            background: #fdfdfd;
+            border: 2px solid #eee;
+            border-radius: 18px;
+            padding: 28px;
+            font-size: 1.55rem;
+            font-weight: 700;
+            line-height: 1.45;
+            margin: 18px 0;
+            color: var(--dark);
+        }
+
+        .scoreboard-bar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .player-chip {
+            background: #f8f9fa;
+            border: 2px solid #e0e0e0;
+            border-radius: 16px;
+            padding: 12px 18px;
+            min-width: 155px;
+            position: relative;
+        }
+        .player-chip.blocked {
+            border-color: var(--red-wax);
+            background: #fff5f5;
+        }
+        .player-chip .pts { font-size: 1.6rem; font-weight: 800; color: var(--dark); }
+
+        .answers-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 14px;
+            margin: 20px 0;
+            text-align: left;
+        }
+        .answer-card {
+            background: #fafafa;
+            border: 2px solid #e5e5e5;
+            border-radius: 14px;
+            padding: 16px;
+        }
+        .answer-card.correct { border-color: var(--green); background: #eefaf8; }
+        .answer-card.wrong { border-color: var(--red-wax); background: #fdf2f2; }
+
+        /* Envelope Secreto estilo Taskmaster */
+        .envelope {
+            background: #f4ebd9;
+            border: 3px dashed #c2b29b;
+            border-radius: 18px;
+            padding: 32px;
+            margin: 24px auto;
+            max-width: 680px;
+            position: relative;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.08);
+        }
+        .wax-seal {
+            width: 68px;
+            height: 68px;
+            background: var(--red-wax);
+            color: #fff;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1.4rem;
+            margin: 0 auto 16px auto;
+            box-shadow: 0 4px 10px rgba(184,29,36,0.4);
+            border: 3px solid #8f1419;
+        }
+        .player-select-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            max-width: 440px;
+            margin: 16px auto;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- TELA INICIAL: ESCOLHA DE PAPEL -->
+    <div id="view-home">
+        <div class="wax-seal">TM</div>
+        <h1>O Grande Quiz da Noite</h1>
+        <p>10 perguntas, 30 segundos por rodada, bloqueios estratégicos e um segredo escondido à vista de todos.</p>
+        <div style="margin-top: 24px;">
+            <button class="btn" onclick="setupHost()">🖥️ Abrir Telão (Apresentador)</button>
+            <button class="btn btn-blue" onclick="showJoinForm()">📱 Entrar pelo Celular</button>
+        </div>
+
+        <div id="join-box" class="hidden" style="margin-top: 28px; border-top: 1px solid #eee; padding-top: 24px;">
+            <h2>Quem é você na rodada?</h2>
+            <p>Selecione seu nome para conectar seu celular ao telão:</p>
+            <div class="player-select-grid">
+                <button class="btn btn-gray" onclick="joinAsPlayer('Gabriel')">Gabriel</button>
+                <button class="btn btn-gray" onclick="joinAsPlayer('Giulia')">Giulia</button>
+                <button class="btn btn-gray" onclick="joinAsPlayer('Bia')">Bia</button>
+                <button class="btn btn-gray" onclick="joinAsPlayer('Yuji')">Yuji</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- VISÃO DO APRESENTADOR (COMPUTADOR / TV)                   -->
+    <!-- ========================================================= -->
+    <div id="view-host" class="hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; margin-bottom:16px;">
+            <span class="badge badge-gold" id="host-round-badge">Lobby de Espera</span>
+            <span class="badge" id="host-status-badge">Aguardando jogadores...</span>
+        </div>
+
+        <!-- Placar ao vivo -->
+        <div class="scoreboard-bar" id="host-scoreboard"></div>
+
+        <!-- Lobby -->
+        <div id="host-lobby">
+            <h2>Conectem seus celulares!</h2>
+            <p>Peça para <strong>Gabriel, Giulia, Bia e Yuji</strong> abrirem o link no celular e selecionarem seus nomes.</p>
+            <button class="btn btn-green" onclick="startPreparation(0)">Começar Rodada 1 ➔</button>
+        </div>
+
+        <!-- Fase de Preparação / Bloqueio antes da Pergunta -->
+        <div id="host-pre-question" class="hidden">
+            <h2 id="pre-q-title">Preparar para a Pergunta 1</h2>
+            <p>Alguém quer usar seu <strong>BLOQUEIO (estilo The Voice)</strong> antes da pergunta aparecer na tela?</p>
+            <div id="pre-q-block-alert" style="margin: 16px 0;"></div>
+            <button class="btn" onclick="launchQuestion()">Liberar Pergunta e Iniciar 30s ⏱️</button>
+        </div>
+
+        <!-- Fase da Pergunta Ativa + Respostas Recebidas -->
+        <div id="host-question-active" class="hidden">
+            <div class="timer-pill" id="host-timer">⏱️ 30s</div>
+            <div class="question-box" id="host-question-text"></div>
+
+            <div style="margin: 10px 0;">
+                <button class="btn btn-sm btn-gray" onclick="toggleGabaritoHint()">👁️ Mostrar/Ocultar Gabarito (Só você vê se não projetar)</button>
+                <div id="host-gabarito-box" class="hidden" style="background:#fff3cd; padding:12px; border-radius:12px; margin-top:8px; font-weight:bold; color:#856404;"></div>
+            </div>
+
+            <h3 style="margin-top:20px;">Respostas Enviadas pelos Celulares:</h3>
+            <div class="answers-grid" id="host-answers-grid"></div>
+
+            <div style="margin-top: 20px;">
+                <button class="btn btn-green" onclick="finishRoundAndScore()">Encerrar Rodada e Somar Pontos ✔</button>
+            </div>
+        </div>
+
+        <!-- Resumo da Rodada -->
+        <div id="host-round-summary" class="hidden">
+            <h2 id="summary-title">Resultado da Rodada</h2>
+            <div class="question-box" style="font-size:1.25rem; background:#eefaf8; border-color:#2a9d8f;" id="summary-answer"></div>
+            <div id="summary-events" style="margin: 16px 0;"></div>
+            <button class="btn" id="btn-next-round" onclick="nextStepAfterSummary()">Próxima Pergunta ➔</button>
+        </div>
+
+        <!-- Pódio Final + Envelope Secreto -->
+        <div id="host-final" class="hidden">
+            <h1>🏆 Placar Final do Quiz</h1>
+            <div class="scoreboard-bar" id="final-scoreboard"></div>
+
+            <div id="final-guesses-reveal" style="margin: 24px 0; text-align:left; background:#fafafa; padding:20px; border-radius:16px; border:1px solid #eee;">
+                <h3>🕵️ Apuração dos Palpites de Amigo Secreto:</h3>
+                <div id="final-guesses-list" style="margin-top:10px; font-size:1.1rem; line-height:1.7;"></div>
+            </div>
+
+            <div id="envelope-closed">
+                <p>Existe uma regra secreta que governou todo este jogo desde o início...</p>
+                <button class="btn btn-red" onclick="openSecretEnvelope()">✉️ Abrir Envelope Secreto (Taskmaster)</button>
+            </div>
+
+            <div id="envelope-opened" class="envelope hidden">
+                <div class="wax-seal">TM</div>
+                <h2 style="color: var(--red-wax); text-transform: uppercase; letter-spacing: 1px;">Tarefa Secreta</h2>
+                <p style="color: #2b2d42; font-size: 1.3rem; font-weight: 700; margin-top: 14px;">
+                    "Crie um quiz de 10 perguntas sem citar o nome de nenhum participante. Você deve manipular os temas e a dificuldade para que o <strong>YUJI</strong> termine em 1º lugar."
+                </p>
+                <hr style="border:none; border-top:1px solid #d5c7b2; margin: 20px 0;">
+                <h1 style="color: var(--red-wax); font-size: 2.4rem;">🎁 Meu Amigo Secreto é o YUJI!</h1>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- VISÃO DO JOGADOR (CELULAR)                                -->
+    <!-- ========================================================= -->
+    <div id="view-player" class="hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <span class="badge badge-gold" id="player-name-badge">Jogador</span>
+            <span class="badge badge-green" id="player-score-badge">0 pts</span>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+            <span class="badge" id="player-block-status">🚫 Bloqueio: Disponível</span>
+            <span class="badge" id="player-guess-status">🕵️ Fichas de Palpite: 0</span>
+        </div>
+
+        <!-- Botão de Palpite a Qualquer Hora (aparece quando tem ficha) -->
+        <div id="player-guess-box" class="hidden" style="background:#fff8e1; border:2px solid var(--accent); border-radius:16px; padding:16px; margin-bottom:18px;">
+            <p style="font-size:1rem; margin-bottom:10px; font-weight:bold; color:#7a5c00;">
+                🕵️ Você desbloqueou uma Ficha de Palpite! Quer arriscar agora quem é o Amigo Secreto? (+3 pts se acertar no fim / -2 pts se errar)
+            </p>
+            <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+                <button class="btn btn-sm" onclick="submitSecretGuess('Gabriel')">É o Gabriel</button>
+                <button class="btn btn-sm" onclick="submitSecretGuess('Giulia')">É a Giulia</button>
+                <button class="btn btn-sm" onclick="submitSecretGuess('Bia')">É a Bia</button>
+                <button class="btn btn-sm" onclick="submitSecretGuess('Yuji')">É o Yuji</button>
+            </div>
+        </div>
+
+        <!-- Espera / Pré-Pergunta (Pode bloquear aqui!) -->
+        <div id="player-wait-screen">
+            <h2 id="player-wait-title">Aguardando o apresentador...</h2>
+            <p id="player-wait-desc">Fique atento ao telão!</p>
+
+            <div id="player-block-controls" class="hidden" style="background:#fff5f5; border:2px solid #f5c6cb; border-radius:16px; padding:16px; margin-top:16px;">
+                <p style="font-size:1rem; color:#721c24; font-weight:bold; margin-bottom:10px;">
+                    🚫 Usar seu único BLOQUEIO nesta rodada? (Impede um colega de responder!)
+                </p>
+                <div id="player-block-buttons"></div>
+            </div>
+        </div>
+
+        <!-- Tela de Resposta Ativa no Celular -->
+        <div id="player-answer-screen" class="hidden">
+            <div class="timer-pill" id="player-timer">⏱️ 30s</div>
+            <div class="question-box" style="font-size:1.2rem; padding:18px;" id="player-question-text"></div>
+
+            <div id="player-blocked-banner" class="hidden" style="background:#f8d7da; color:#721c24; padding:24px; border-radius:16px; font-weight:800; font-size:1.3rem;">
+                🚫 VOCÊ FOI BLOQUEADO NESTA RODADA!<br>
+                <span style="font-size:0.95rem; font-weight:normal;">Você não pode responder agora, mas ganhou +1 Ficha de Palpite como compensação!</span>
+            </div>
+
+            <div id="player-input-area">
+                <input type="text" id="player-answer-input" placeholder="Digite sua resposta aqui..." autocomplete="off">
+                <br>
+                <button class="btn btn-green" id="player-submit-btn" onclick="sendPlayerAnswer()">Enviar Resposta ✔</button>
+            </div>
+
+            <div id="player-sent-confirm" class="hidden" style="margin-top:16px; font-weight:bold; color:var(--green); font-size:1.2rem;">
+                ✅ Resposta enviada! Aguarde o telão.
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyDWgStQRHckw-zz3styuqbpMFxTy84slM0",
+        authDomain: "quiz-amigo-secreto-67bc9.firebaseapp.com",
+        databaseURL: "https://quiz-amigo-secreto-67bc9-default-rtdb.firebaseio.com",
+        projectId: "quiz-amigo-secreto-67bc9",
+        storageBucket: "quiz-amigo-secreto-67bc9.firebasestorage.app",
+        messagingSenderId: "797673098442",
+        appId: "1:797673098442:web:5a5b49d21b28d3bca8f833"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    const roomRef = db.ref('quiz_sabado_2026');
+
+    const PLAYERS = ['Gabriel', 'Giulia', 'Bia', 'Yuji'];
+    const SECRET_TARGET = 'Yuji';
+
+    const QUESTIONS = [
+        {
+            q: "1. Na semana de 10/07/2005 (domingo), o programa 'A Grande Família' não foi exibido na noite de quinta, como era de costume, mas sim na quarta. Por quê?",
+            a: "Por conta da final da Libertadores de 2005 (Athletico-PR x São Paulo na quinta-feira)."
+        },
+        {
+            q: "2. Falando em 2005: em que município foi disputado o jogo da ida da final da Libertadores entre Athletico Paranaense e São Paulo?",
+            a: "Porto Alegre (Estádio Beira-Rio)."
+        },
+        {
+            q: "3. Qual cidade é conhecida como a 'capital (não-oficial) gay do Reino Unido', segundo a sua página na Wikipédia, com quase 11% de sua população se declarando como LGBT+?",
+            a: "Brighton."
+        },
+        {
+            q: "4. Falando em Reino Unido: o concurso Eurovisão da Canção de 1974, disputado no país, teve como vencedora a música 'Waterloo', do grupo sueco ABBA. No canal do YouTube do festival, o vídeo da apresentação campeã tem N segundos. Se ranquearmos os 193 Estados-membro da ONU do país com menor área (1) até o país com a maior área (193), quem ocupa a posição N?",
+            a: "Brasil (189 segundos = 189º país em área, atrás apenas de EUA, China, Canadá e Rússia)."
+        },
+        {
+            q: "5. Este ano, a Tailândia sediou a primeira edição da versão asiática do festival Eurovisão, concorrendo com a música 'กลิ่นหอมราตรี'. Segundo o Google Tradutor, como pode ser traduzido livremente o nome dessa canção?",
+            a: "\"Fragrância da Noite\""
+        },
+        {
+            q: "6. Falando em tradução livre: o artista estrangeiro que mais ouvi no Spotify em 2022 tem um nome que pode ser traduzido livremente para o Português. Qual é o nome completo do último presidente do Brasil cujo primeiro nome inicia com a mesma letra dessa tradução livre?",
+            a: "Jair Messias Bolsonaro"
+        },
+        {
+            q: "7. Quantas 'corridas merecidas' (earned runs) o arremessador Jacob Misiorowski, do Milwaukee Brewers, cedeu contra os times dos membros desse grupo durante a temporada de 2026?",
+            a: "5"
+        },
+        {
+            q: "8. Falando em arremessadores do Milwaukee Brewers: quantos arremessos durou a participação de Dustin May contra o New York Mets em 26/08/2026?",
+            a: "1"
+        },
+        {
+            q: "9. Quantos banheiros há na minha casa?",
+            a: "4"
+        },
+        {
+            q: "10. Falando na minha casa: recentemente, meu irmão estava assistindo a um animê com temática esportiva e me perguntou se eu já tinha assistido. Qual é o nome desse animê?",
+            a: "Haikyuu!!"
+        }
+    ];
+
+    let role = null;
+    let myName = null;
+    let timerInterval = null;
+    let localGrading = {};
+
+    function showJoinForm() {
+        document.getElementById('join-box').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // LÓGICA DO APRESENTADOR (HOST)
+    // =========================================================================
+    function setupHost() {
+        role = 'host';
+        document.getElementById('view-home').classList.add('hidden');
+        document.getElementById('view-host').classList.remove('hidden');
+
+        const initialPlayers = {};
+        PLAYERS.forEach(p => {
+            initialPlayers[p] = {
+                connected: false,
+                score: 0,
+                blockUsed: false,
+                guessTokens: 0,
+                guessMade: null
+            };
+        });
+
+        roomRef.set({
+            phase: 'lobby',
+            currentQ: 0,
+            timerEnd: 0,
+            blockedPlayer: null,
+            blockedBy: null,
+            answers: {},
+            players: initialPlayers,
+            lastSummary: ''
+        });
+
+        listenAsHost();
+    }
+
+    function listenAsHost() {
+        roomRef.on('value', snap => {
+            const state = snap.val();
+            if (!state) return;
+
+            renderScoreboard('host-scoreboard', state);
+
+            const connectedCount = PLAYERS.filter(p => state.players && state.players[p]?.connected).length;
+            document.getElementById('host-status-badge').innerText = `${connectedCount}/4 conectados`;
+
+            if (state.phase === 'pre_question') {
+                const alertBox = document.getElementById('pre-q-block-alert');
+                if (state.blockedPlayer) {
+                    alertBox.innerHTML = `<span class="badge badge-red" style="font-size:1.1rem; padding:10px 20px;">🚫 ${state.blockedBy} BLOQUEOU ${state.blockedPlayer} PARA ESTA RODADA!</span>`;
+                } else {
+                    alertBox.innerHTML = `<span class="badge">Nenhum bloqueio acionado ainda</span>`;
+                }
+            }
+
+            if (state.phase === 'question') {
+                renderHostAnswers(state);
+            }
+        });
+    }
+
+    function renderScoreboard(elementId, state) {
+        const container = document.getElementById(elementId);
+        let html = '';
+        PLAYERS.forEach(p => {
+            const pData = state.players[p] || { score: 0, connected: false, blockUsed: false, guessTokens: 0, guessMade: null };
+            const isBlocked = state.blockedPlayer === p && (state.phase === 'pre_question' || state.phase === 'question');
+            html += `
+                <div class="player-chip ${isBlocked ? 'blocked' : ''}">
+                    <div style="font-weight:800; font-size:1.15rem;">${p} ${pData.connected ? '🟢' : '⚪'}</div>
+                    <div class="pts">${pData.score} pts</div>
+                    <div style="font-size:0.8rem; color:#666; margin-top:4px;">
+                        ${pData.blockUsed ? '🚫 Bloqueio usado' : '⚡ Bloqueio livre'} | 🕵️ ${pData.guessTokens}
+                    </div>
+                    ${isBlocked ? '<div class="badge badge-red" style="margin-top:6px;">BLOQUEADO</div>' : ''}
+                </div>
+            `;
+        });
+        container.innerHTML = html;
+    }
+
+    function startPreparation(qIdx) {
+        localGrading = {};
+        document.getElementById('host-lobby').classList.add('hidden');
+        document.getElementById('host-round-summary').classList.add('hidden');
+        document.getElementById('host-pre-question').classList.remove('hidden');
+        document.getElementById('host-round-badge').innerText = `Pergunta ${qIdx + 1} de 10`;
+        document.getElementById('pre-q-title').innerText = `Preparar para a Pergunta ${qIdx + 1}`;
+
+        roomRef.update({
+            phase: 'pre_question',
+            currentQ: qIdx,
+            blockedPlayer: null,
+            blockedBy: null,
+            answers: {}
+        });
+    }
+
+    function launchQuestion() {
+        roomRef.once('value', snap => {
+            const state = snap.val();
+            const qIdx = state.currentQ;
+            const endTime = Date.now() + 30000;
+
+            if (state.blockedPlayer) {
+                const curTokens = state.players[state.blockedPlayer].guessTokens || 0;
+                roomRef.child(`players/${state.blockedPlayer}/guessTokens`).set(curTokens + 1);
+            }
+
+            document.getElementById('host-pre-question').classList.add('hidden');
+            document.getElementById('host-question-active').classList.remove('hidden');
+            document.getElementById('host-question-text').innerText = QUESTIONS[qIdx].q;
+            document.getElementById('host-gabarito-box').innerText = `Gabarito: ${QUESTIONS[qIdx].a}`;
+            document.getElementById('host-gabarito-box').classList.add('hidden');
+
+            roomRef.update({
+                phase: 'question',
+                timerEnd: endTime
+            });
+
+            startCountdown('host-timer', endTime);
+        });
+    }
+
+    function toggleGabaritoHint() {
+        document.getElementById('host-gabarito-box').classList.toggle('hidden');
+    }
+
+    function renderHostAnswers(state) {
+        const grid = document.getElementById('host-answers-grid');
+        let html = '';
+        PLAYERS.forEach(p => {
+            if (state.blockedPlayer === p) {
+                html += `
+                    <div class="answer-card wrong">
+                        <strong>${p}</strong> <span class="badge badge-red">BLOQUEADO</span>
+                        <p style="margin-top:8px; font-size:0.95rem;">Zerado na rodada (+1 ficha de palpite).</p>
+                    </div>
+                `;
+                return;
+            }
+            const ans = state.answers && state.answers[p] ? state.answers[p] : null;
+            const mark = localGrading[p];
+            let cardClass = '';
+            if (mark === true) cardClass = 'correct';
+            if (mark === false) cardClass = 'wrong';
+
+            html += `
+                <div class="answer-card ${cardClass}">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <strong>${p}</strong>
+                        <div>
+                            <button class="btn btn-sm btn-green" onclick="markAnswer('${p}', true)">✔ Certo</button>
+                            <button class="btn btn-sm btn-red" onclick="markAnswer('${p}', false)">✖ Errado</button>
+                        </div>
+                    </div>
+                    <div style="margin-top:10px; font-size:1.15rem; font-weight:bold; color:#222;">
+                        ${ans ? `"${ans}"` : '<span style="color:#999; font-weight:normal;">Aguardando envio...</span>'}
+                    </div>
+                </div>
+            `;
+        });
+        grid.innerHTML = html;
+    }
+
+    function markAnswer(player, isCorrect) {
+        localGrading[player] = isCorrect;
+        roomRef.once('value', snap => renderHostAnswers(snap.val()));
+    }
+
+    function finishRoundAndScore() {
+        clearInterval(timerInterval);
+        roomRef.once('value', snap => {
+            const state = snap.val();
+            const qIdx = state.currentQ;
+            const updates = {};
+            const winnersThisRound = [];
+            let eventsText = [];
+
+            PLAYERS.forEach(p => {
+                if (state.blockedPlayer !== p && localGrading[p] === true) {
+                    winnersThisRound.push(p);
+                    const newScore = (state.players[p].score || 0) + 1;
+                    updates[`players/${p}/score`] = newScore;
+                    state.players[p].score = newScore;
+                }
+            });
+
+            if (winnersThisRound.length === 1) {
+                const solo = winnersThisRound[0];
+                const t = (state.players[solo].guessTokens || 0) + 1;
+                updates[`players/${solo}/guessTokens`] = t;
+                eventsText.push(`🎯 <strong>${solo}</strong> foi o único a acertar e ganhou <strong>+1 Ficha de Palpite</strong>!`);
+            }
+
+            if (qIdx === 4) {
+                let maxPts = -1;
+                let leaders = [];
+                PLAYERS.forEach(p => {
+                    const sc = state.players[p].score || 0;
+                    if (sc > maxPts) { maxPts = sc; leaders = [p]; }
+                    else if (sc === maxPts) { leaders.push(p); }
+                });
+                if (leaders.length === 1 && maxPts > 0) {
+                    const ldr = leaders[0];
+                    const curT = (updates[`players/${ldr}/guessTokens`] ?? state.players[ldr].guessTokens ?? 0) + 1;
+                    updates[`players/${ldr}/guessTokens`] = curT;
+                    eventsText.push(`👑 <strong>${ldr}</strong> chegou isolado na liderança no intervalo e ganhou <strong>+1 Ficha de Palpite</strong>!`);
+                }
+            }
+
+            updates['phase'] = 'summary';
+            roomRef.update(updates);
+
+            document.getElementById('host-question-active').classList.add('hidden');
+            document.getElementById('host-round-summary').classList.remove('hidden');
+            document.getElementById('summary-title').innerText = `Gabarito da Pergunta ${qIdx + 1}`;
+            document.getElementById('summary-answer').innerText = QUESTIONS[qIdx].a;
+            document.getElementById('summary-events').innerHTML = eventsText.length > 0
+                ? eventsText.map(e => `<p style="margin-bottom:8px;">${e}</p>`).join('')
+                : '<p>Nenhuma ficha extra desbloqueada nesta rodada.</p>';
+
+            if (qIdx === QUESTIONS.length - 1) {
+                document.getElementById('btn-next-round').innerText = 'Ver Pódio Final 🏆';
+            } else {
+                document.getElementById('btn-next-round').innerText = `Ir para Pergunta ${qIdx + 2} ➔`;
+            }
+        });
+    }
+
+    function nextStepAfterSummary() {
+        roomRef.once('value', snap => {
+            const state = snap.val();
+            if (state.currentQ < QUESTIONS.length - 1) {
+                startPreparation(state.currentQ + 1);
+            } else {
+                showFinalScreen(state);
+            }
+        });
+    }
+
+    function showFinalScreen(state) {
+        document.getElementById('host-round-summary').classList.add('hidden');
+        document.getElementById('host-final').classList.remove('hidden');
+        document.getElementById('host-round-badge').innerText = 'Fim de Jogo';
+
+        let guessesHtml = '';
+        PLAYERS.forEach(p => {
+            const g = state.players[p].guessMade;
+            if (!g) {
+                guessesHtml += `<div>• <strong>${p}</strong>: Não arriscou nenhum palpite (0 pts).</div>`;
+            } else if (g === SECRET_TARGET) {
+                state.players[p].score += 3;
+                roomRef.child(`players/${p}/score`).set(state.players[p].score);
+                guessesHtml += `<div>• <strong>${p}</strong> palpitou em <strong>${g}</strong> — <span style="color:var(--green); font-weight:bold;">ACERTOU! (+3 pts)</span></div>`;
+            } else {
+                state.players[p].score -= 2;
+                roomRef.child(`players/${p}/score`).set(state.players[p].score);
+                guessesHtml += `<div>• <strong>${p}</strong> palpitou em <strong>${g}</strong> — <span style="color:var(--red-wax); font-weight:bold;">ERROU! (-2 pts)</span></div>`;
+            }
+        });
+
+        document.getElementById('final-guesses-list').innerHTML = guessesHtml;
+        renderScoreboard('final-scoreboard', state);
+        roomRef.child('phase').set('final');
+    }
+
+    function openSecretEnvelope() {
+        document.getElementById('envelope-closed').classList.add('hidden');
+        document.getElementById('envelope-opened').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // LÓGICA DO JOGADOR (CELULAR)
+    // =========================================================================
+    function joinAsPlayer(name) {
+        role = 'player';
+        myName = name;
+        document.getElementById('view-home').classList.add('hidden');
+        document.getElementById('view-player').classList.remove('hidden');
+        document.getElementById('player-name-badge').innerText = `📱 ${name}`;
+
+        roomRef.child(`players/${name}/connected`).set(true);
+        roomRef.child(`players/${name}/connected`).onDisconnect().set(false);
+
+        listenAsPlayer();
+    }
+
+    function listenAsPlayer() {
+        roomRef.on('value', snap => {
+            const state = snap.val();
+            if (!state || !state.players || !state.players[myName]) return;
+
+            const me = state.players[myName];
+            document.getElementById('player-score-badge').innerText = `${me.score} pts`;
+            document.getElementById('player-block-status').innerText = me.blockUsed ? '🚫 Bloqueio: Já usado' : '⚡ Bloqueio: Disponível';
+            document.getElementById('player-guess-status').innerText = me.guessMade
+                ? `🕵️ Palpite feito: ${me.guessMade}`
+                : `🕵️ Fichas de Palpite: ${me.guessTokens}`;
+
+            if (me.guessTokens > 0 && !me.guessMade && state.phase !== 'final') {
+                document.getElementById('player-guess-box').classList.remove('hidden');
+            } else {
+                document.getElementById('player-guess-box').classList.add('hidden');
+            }
+
+            if (state.phase === 'lobby' || state.phase === 'summary' || state.phase === 'final') {
+                document.getElementById('player-wait-screen').classList.remove('hidden');
+                document.getElementById('player-answer-screen').classList.add('hidden');
+                document.getElementById('player-block-controls').classList.add('hidden');
+
+                if (state.phase === 'lobby') {
+                    document.getElementById('player-wait-title').innerText = `Bem-vindo(a), ${myName}!`;
+                    document.getElementById('player-wait-desc').innerText = 'Aguardando o apresentador iniciar a Pergunta 1...';
+                } else if (state.phase === 'summary') {
+                    document.getElementById('player-wait-title').innerText = 'Rodada encerrada!';
+                    document.getElementById('player-wait-desc').innerText = 'Confira o gabarito e o placar no telão.';
+                } else if (state.phase === 'final') {
+                    document.getElementById('player-wait-title').innerText = 'Fim do Quiz!';
+                    document.getElementById('player-wait-desc').innerText = 'Olhe para o telão para a revelação final!';
+                }
+            }
+
+            if (state.phase === 'pre_question') {
+                document.getElementById('player-wait-screen').classList.remove('hidden');
+                document.getElementById('player-answer-screen').classList.add('hidden');
+                document.getElementById('player-wait-title').innerText = `Pergunta ${state.currentQ + 1} vem aí!`;
+                document.getElementById('player-wait-desc').innerText = state.blockedPlayer
+                    ? `⚠️ ${state.blockedBy} acionou o BLOQUEIO contra ${state.blockedPlayer}!`
+                    : 'Prepare-se...';
+
+                if (!me.blockUsed && !state.blockedPlayer) {
+                    const others = PLAYERS.filter(p => p !== myName);
+                    document.getElementById('player-block-buttons').innerHTML = others.map(o =>
+                        `<button class="btn btn-sm btn-red" onclick="triggerBlock('${o}')">Bloquear ${o}</button>`
+                    ).join('');
+                    document.getElementById('player-block-controls').classList.remove('hidden');
+                } else {
+                    document.getElementById('player-block-controls').classList.add('hidden');
+                }
+            }
+
+            if (state.phase === 'question') {
+                document.getElementById('player-wait-screen').classList.add('hidden');
+                document.getElementById('player-answer-screen').classList.remove('hidden');
+                document.getElementById('player-question-text').innerText = QUESTIONS[state.currentQ].q;
+
+                startCountdown('player-timer', state.timerEnd);
+
+                if (state.blockedPlayer === myName) {
+                    document.getElementById('player-blocked-banner').classList.remove('hidden');
+                    document.getElementById('player-input-area').classList.add('hidden');
+                    document.getElementById('player-sent-confirm').classList.add('hidden');
+                } else {
+                    document.getElementById('player-blocked-banner').classList.add('hidden');
+                    const alreadySent = state.answers && state.answers[myName];
+                    if (alreadySent) {
+                        document.getElementById('player-input-area').classList.add('hidden');
+                        document.getElementById('player-sent-confirm').classList.remove('hidden');
+                    } else {
+                        document.getElementById('player-input-area').classList.remove('hidden');
+                        document.getElementById('player-sent-confirm').classList.add('hidden');
+                    }
+                }
+            }
+        });
+    }
+
+    function triggerBlock(targetName) {
+        roomRef.transaction(state => {
+            if (!state || state.phase !== 'pre_question' || state.blockedPlayer) return state;
+            if (state.players[myName].blockUsed) return state;
+            state.players[myName].blockUsed = true;
+            state.blockedPlayer = targetName;
+            state.blockedBy = myName;
+            return state;
+        });
+    }
+
+    function sendPlayerAnswer() {
+        const val = document.getElementById('player-answer-input').value.trim();
+        if (!val) return;
+        roomRef.child(`answers/${myName}`).set(val);
+        document.getElementById('player-answer-input').value = '';
+    }
+
+    function submitSecretGuess(target) {
+        if (!confirm(`Tem certeza que deseja usar sua ficha para palpitar que o Amigo Secreto é ${target}?`)) return;
+        roomRef.child(`players/${myName}`).update({
+            guessMade: target,
+            guessTokens: 0
+        });
+    }
+
+    function startCountdown(elementId, endTime) {
+        clearInterval(timerInterval);
+        const el = document.getElementById(elementId);
+        function tick() {
+            const left = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
+            el.innerText = `⏱️ ${left}s`;
+            if (left <= 5) el.classList.add('urgent');
+            else el.classList.remove('urgent');
+            if (left === 0) clearInterval(timerInterval);
+        }
+        tick();
+        timerInterval = setInterval(tick, 250);
+    }
+</script>
+</body>
+</html>
